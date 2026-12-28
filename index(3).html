@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>RIDZY GAME — Rumah Sunyi</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#07090d;color:#eee;font-family:system-ui,Arial;overflow:hidden}
+#wrap{height:100dvh;display:grid;place-items:center;background:radial-gradient(ellipse at center,#17202b,#050609 75%)}
+#game{position:relative;width:min(100vw,900px);height:min(100dvh,600px);background:#0a1017;overflow:hidden;border:1px solid #29313b}
+canvas{width:100%;height:100%;display:block}
+.hud{position:absolute;inset:12px 14px auto;display:flex;justify-content:space-between;pointer-events:none;font-weight:700;text-shadow:0 2px 8px #000}
+.pill{background:#090d12c9;border:1px solid #526071;border-radius:20px;padding:7px 12px}
+#overlay{position:absolute;inset:0;display:grid;place-items:center;background:linear-gradient(#03060ac9,#03060af2);text-align:center;padding:24px}
+.panel{max-width:440px}.logo{font-size:clamp(38px,9vw,68px);font-weight:1000;letter-spacing:2px;color:#e7e9ed;text-shadow:4px 4px #8b111b}.logo span{color:#df2636}
+h2{margin:8px 0;color:#d9e0e8}p{color:#b7c0ca;line-height:1.5}
+button{border:0;border-radius:10px;padding:13px 22px;margin:6px;background:#a91625;color:white;font-size:16px;font-weight:800;cursor:pointer;box-shadow:0 4px 0 #5a0b14}
+button.secondary{background:#27313c;box-shadow:0 4px 0 #121820}
+#controls{position:absolute;inset:auto 12px 14px;display:flex;justify-content:space-between;align-items:end;pointer-events:none}
+.pad{display:grid;grid-template-columns:48px 48px 48px;grid-template-rows:48px 48px 48px;gap:3px;pointer-events:auto}
+.pad button,.action{padding:0;margin:0;background:#17212dcc;border:1px solid #8995a3a8;box-shadow:none;border-radius:12px;font-size:22px;touch-action:none}
+.pad button:nth-child(1){grid-column:2}.pad button:nth-child(2){grid-column:1;grid-row:2}.pad button:nth-child(3){grid-column:2;grid-row:2}.pad button:nth-child(4){grid-column:3;grid-row:2}.pad button:nth-child(5){grid-column:2;grid-row:3}
+.actions{display:flex;gap:9px;pointer-events:auto}.action{width:58px;height:58px;font-size:12px;font-weight:800}
+#hint{position:absolute;bottom:100px;left:50%;transform:translateX(-50%);background:#070b10d9;padding:8px 12px;border-radius:8px;white-space:nowrap;font-size:13px}
+@media(min-width:700px){#controls{opacity:.8}}
+</style>
+</head>
+<body><div id="wrap"><main id="game">
+<canvas id="c" width="900" height="600"></canvas>
+<div class="hud"><div class="pill">🔑 Kunci: <b id="keys">0/3</b></div><div class="pill">❤️ <b id="life">3</b></div></div>
+<div id="hint">Temukan 3 kunci untuk membuka pintu keluar.</div>
+<div id="controls">
+ <div class="pad">
+  <button data-dir="up">▲</button><button data-dir="left">◀</button><button data-dir="stop">●</button><button data-dir="right">▶</button><button data-dir="down">▼</button>
+ </div>
+ <div class="actions"><button class="action" id="light">🔦<br>LAMPU</button><button class="action" id="run">🏃<br>LARI</button></div>
+</div>
+<div id="overlay"><div class="panel"><div class="logo">RIDZY <span>GAME</span></div><h2>RUMAH SUNYI</h2><p>Kamu terjebak di rumah tua. Cari 3 kunci, hindari bayangan misterius, lalu temukan pintu keluar. Gunakan tombol arah untuk bergerak.</p><button id="start">▶ MULAI BERMAIN</button><br><button class="secondary" id="how">CARA BERMAIN</button><p id="extra" hidden>Gerakkan karakter dengan tombol arah atau WASD. Ambil kunci bercahaya. Dekati pintu setelah semua kunci terkumpul.</p></div></div>
+</main></div>
+<script>
+(()=> {
+const cv=document.getElementById('c'),ctx=cv.getContext('2d'),overlay=document.getElementById('overlay');
+const keysEl=document.getElementById('keys'),lifeEl=document.getElementById('life'),hint=document.getElementById('hint');
+let running=false,player={x:90,y:500,r:12},ghost={x:760,y:100},keys=[],life=3,got=0,dir={x:0,y:0},lamp=true,sprint=false,won=false,last=0;
+const walls=[{x:180,y:0,w:28,h:390},{x:360,y:210,w:28,h:390},{x:550,y:0,w:28,h:360},{x:710,y:250,w:28,h:350},{x:210,y:130,w:130,h:22},{x:410,y:440,w:120,h:22}];
+const exit={x:835,y:65};
+function reset(){player={x:90,y:500,r:12};ghost={x:760,y:100};keys=[{x:280,y:500},{x:470,y:120},{x:650,y:500}];life=3;got=0;won=false;lamp=true;updateHud()}
+function updateHud(){keysEl.textContent=got+'/3';lifeEl.textContent=life}
+function start(){reset();running=true;overlay.style.display='none';hint.textContent='Cari semua kunci. Jangan biarkan bayangan mendekat!'}
+document.getElementById('start').onclick=start;
+document.getElementById('how').onclick=()=>{let e=document.getElementById('extra');e.hidden=!e.hidden};
+document.getElementById('light').onclick=()=>lamp=!lamp;
+document.getElementById('run').onpointerdown=()=>sprint=true;document.getElementById('run').onpointerup=()=>sprint=false;
+document.querySelectorAll('[data-dir]').forEach(b=>{let d=b.dataset.dir;const set=()=>{dir={up:[0,-1],down:[0,1],left:[-1,0],right:[1,0]}[d]||{x:0,y:0};if(d==='stop')dir={x:0,y:0}};b.onpointerdown=e=>{e.preventDefault();set()};b.onpointerup=b.onpointerleave=()=>dir={x:0,y:0}});
+addEventListener('keydown',e=>{let m={w:[0,-1],ArrowUp:[0,-1],s:[0,1],ArrowDown:[0,1],a:[-1,0],ArrowLeft:[-1,0],d:[1,0],ArrowRight:[1,0]};if(m[e.key])dir={x:m[e.key][0],y:m[e.key][1]};if(e.key==='Shift')sprint=true});
+addEventListener('keyup',e=>{if(['w','a','s','d','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.key))dir={x:0,y:0};if(e.key==='Shift')sprint=false});
+function circle(x,y,r,color){ctx.fillStyle=color;ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill()}
+function draw(){
+ctx.fillStyle='#101a20';ctx.fillRect(0,0,900,600);
+ctx.fillStyle='#17232a';for(let y=0;y<600;y+=48)for(let x=0;x<900;x+=48){ctx.fillRect(x+1,y+1,45,45);ctx.strokeStyle='#1c2a30';ctx.strokeRect(x+1,y+1,45,45)}
+// room shadows and floor marks
+ctx.fillStyle='#273238';ctx.fillRect(35,35,830,530);ctx.strokeStyle='#53616a';ctx.lineWidth=5;ctx.strokeRect(35,35,830,530);
+ctx.fillStyle='#10171c';walls.forEach(w=>{ctx.fillRect(w.x,w.y,w.w,w.h);ctx.strokeStyle='#3e4a50';ctx.lineWidth=2;ctx.strokeRect(w.x,w.y,w.w,w.h)});
+ctx.fillStyle='#55212a';ctx.fillRect(exit.x-20,exit.y-26,40,52);ctx.fillStyle='#e2b66a';ctx.fillRect(exit.x-3,exit.y-18,4,36);
+keys.forEach(k=>{if(!k.taken){ctx.shadowColor='#f4cf59';ctx.shadowBlur=18;circle(k.x,k.y,8,'#f6d35c');ctx.shadowBlur=0;ctx.fillStyle='#684a12';ctx.fillRect(k.x+5,k.y-2,12,4)}});
+ // ghost
+ctx.globalAlpha=.88;ctx.shadowColor='#a9d6e8';ctx.shadowBlur=24;circle(ghost.x,ghost.y,17,'#b7c7cf');ctx.shadowBlur=0;ctx.fillStyle='#17212a';circle(ghost.x-5,ghost.y-3,3,'#17212a');circle(ghost.x+5,ghost.y-3,3,'#17212a');ctx.globalAlpha=1;
+ // player
+circle(player.x,player.y,13,'#d7e0e5');circle(player.x,player.y-3,5,'#293844');
+ // flashlight vignette
+ctx.save();ctx.fillStyle='rgba(0,0,0,.88)';ctx.fillRect(0,0,900,600);ctx.globalCompositeOperation='destination-out';
+let rad=lamp?190:85;let g=ctx.createRadialGradient(player.x,player.y,22,player.x,player.y,rad);g.addColorStop(0,'rgba(0,0,0,1)');g.addColorStop(1,'rgba(0,0,0,0)');ctx.fillStyle=g;ctx.beginPath();ctx.arc(player.x,player.y,rad,0,Math.PI*2);ctx.fill();ctx.restore();
+ctx.fillStyle='#e8edf2';ctx.font='14px system-ui';ctx.fillText('PINTU KELUAR',exit.x-48,exit.y-38);
+}
+function tick(t){let dt=Math.min((t-last)/16||1,2);last=t;if(running){
+let speed=(sprint?3.1:2.0)*dt,nx=player.x+dir.x*speed,ny=player.y+dir.y*speed;
+if(nx>48&&nx<852&&!walls.some(w=>nx>w.x-14&&nx<w.x+w.w+14&&player.y>w.y-14&&player.y<w.y+w.h+14))player.x=nx;
+if(ny>48&&ny<552&&!walls.some(w=>player.x>w.x-14&&player.x<w.x+w.w+14&&ny>w.y-14&&ny<w.y+w.h+14))player.y=ny;
+keys.forEach(k=>{if(!k.taken&&Math.hypot(player.x-k.x,player.y-k.y)<24){k.taken=true;got++;updateHud();hint.textContent='Kunci ditemukan! '+got+'/3'}});
+let dx=player.x-ghost.x,dy=player.y-ghost.y,dist=Math.hypot(dx,dy);if(dist>1){ghost.x+=dx/dist*.48*dt;ghost.y+=dy/dist*.48*dt}
+if(dist<25){life--;updateHud();player.x=90;player.y=500;ghost.x=760;ghost.y=100;hint.textContent='Bayangan menangkapmu! Hati-hati.';if(life<=0){running=false;overlay.style.display='grid';overlay.querySelector('h2').textContent='PERMAINAN SELESAI';overlay.querySelector('p').textContent='Coba lagi dan temukan semua kunci.';document.getElementById('start').textContent='↻ COBA LAGI'}}
+if(got===3&&Math.hypot(player.x-exit.x,player.y-exit.y)<35){running=false;overlay.style.display='grid';overlay.querySelector('h2').textContent='KAMU BERHASIL KELUAR!';overlay.querySelector('p').textContent='Selamat! Kamu berhasil melewati Rumah Sunyi.';document.getElementById('start').textContent='↻ MAIN LAGI'}
+}
+draw();requestAnimationFrame(tick)}
+reset();requestAnimationFrame(tick);
+})();
+</script></body></html>
